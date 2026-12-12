@@ -256,6 +256,7 @@ class DomainTest {
         };
     assertEquals("account frozen", byAccount.freezeReason(account, character));
     assertNull(byAccount.freezeReason(UUID.randomUUID(), character));
+    assertEquals("account frozen", byAccount.freezeReason(account, character, "boat"));
     assertEquals(account, asked.get(0));
 
     var plugin = MockBukkit.createMockPlugin();
@@ -277,10 +278,39 @@ class DomainTest {
         .getServicesManager()
         .register(ConstructionFreeze.class, byCharacter, plugin, ServicePriority.Normal);
     assertEquals("character frozen", ConstructionFreezes.reason(account, character));
+    assertEquals("character frozen", ConstructionFreezes.reason(account, character, "boat"));
     assertNull(ConstructionFreezes.reason(account));
     assertEquals(List.of(List.of(account, character)), seen.subList(0, 1));
     assertEquals(Arrays.asList(account, null), seen.get(1));
     assertNull(ConstructionFreezes.reason(null, character));
+  }
+
+  @Test
+  void blueprintProviderCanDistinguishBuildsWithoutOverridingOtherFreezes() {
+    UUID account = UUID.randomUUID();
+    UUID character = UUID.randomUUID();
+    ConstructionFreeze provider =
+        new ConstructionFreeze() {
+          @Override
+          public String freezeReason(UUID uuid) {
+            return "legacy";
+          }
+
+          @Override
+          public String freezeReason(UUID uuid, UUID characterId, String blueprintId) {
+            assertEquals(account, uuid);
+            assertEquals(character, characterId);
+            return "boat".equals(blueprintId) ? null : "war";
+          }
+        };
+    var plugin = MockBukkit.createMockPlugin();
+    var services = server.getServicesManager();
+    services.register(ConstructionFreeze.class, provider, plugin, ServicePriority.High);
+    assertNull(ConstructionFreezes.reason(account, character, "boat"));
+    assertEquals("war", ConstructionFreezes.reason(account, character, "cart"));
+    assertEquals("war", ConstructionFreezes.reason(account, character));
+    services.register(ConstructionFreeze.class, uuid -> "other", plugin, ServicePriority.Normal);
+    assertEquals("other", ConstructionFreezes.reason(account, character, "boat"));
     assertEquals(2, seen.size());
   }
 

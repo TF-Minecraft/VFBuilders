@@ -115,7 +115,8 @@ public class ActiveStation {
             return true;
         }
 
-        String reason = ConstructionFreezes.reason(constructorUuid, constructorCharacterId);
+        String reason = ConstructionFreezes.reason(
+                constructorUuid, constructorCharacterId, blueprint == null ? null : blueprint.getId());
         if (reason != null) {
             freezeReason = reason;
             ensureDisplay();

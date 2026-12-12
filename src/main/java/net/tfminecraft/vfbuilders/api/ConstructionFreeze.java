@@ -27,4 +27,12 @@ public interface ConstructionFreeze {
     default String freezeReason(UUID constructorUuid, UUID constructorCharacterId) {
         return freezeReason(constructorUuid);
     }
+
+    /**
+     * @param blueprintId selected blueprint ID, or null when unavailable
+     * @return the reason to pause this build, or null to let other providers decide
+     */
+    default String freezeReason(UUID constructorUuid, UUID constructorCharacterId, String blueprintId) {
+        return freezeReason(constructorUuid, constructorCharacterId);
+    }
 }
