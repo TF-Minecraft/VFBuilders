@@ -265,7 +265,7 @@ class CancelMenuTest {
       var account = UUID.randomUUID();
       s.selectBlueprint(b, account);
       assertNull(s.getFreezeReason());
-      freezes.when(() -> ConstructionFreezes.reason(account, null)).thenReturn("war");
+      freezes.when(() -> ConstructionFreezes.reason(account, null, "boat")).thenReturn("war");
       s.tick();
       assertEquals("war", s.getFreezeReason());
     }

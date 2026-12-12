@@ -81,10 +81,10 @@ class StationTest {
     assertTrue(s.hasBlueprint());
     assertEquals(2, s.getTimeLeft());
     assertEquals(id, s.getConstructorUuid());
-    freezes.when(() -> ConstructionFreezes.reason(id, null)).thenReturn("pause");
+    freezes.when(() -> ConstructionFreezes.reason(id, null, "boat")).thenReturn("pause");
     assertFalse(s.tick());
     assertEquals(2, s.getTimeLeft());
-    freezes.when(() -> ConstructionFreezes.reason(id, null)).thenReturn(null);
+    freezes.when(() -> ConstructionFreezes.reason(id, null, "boat")).thenReturn(null);
     assertFalse(s.tick());
     assertTrue(s.tick());
     assertEquals(0, s.getTimeLeft());
@@ -103,6 +103,17 @@ class StationTest {
   }
 
   @Test
+  void restoredBuildWithMissingBlueprintStillChecksTheConstructor() {
+    var account = UUID.randomUUID();
+    var character = UUID.randomUUID();
+    var station = new ActiveStation(loc, definition, "missing", 5, null, account, character);
+    freezes.when(() -> ConstructionFreezes.reason(account, character, null)).thenReturn("pause");
+    assertFalse(station.tick());
+    assertEquals(5, station.getTimeLeft());
+    assertEquals("pause", station.getFreezeReason());
+  }
+
+  @Test
   void characterIsAskedForFreezesAndCarriedToCompletionAndCancellation() {
     var account = UUID.randomUUID();
     var character = UUID.randomUUID();
@@ -110,7 +121,7 @@ class StationTest {
     s.selectBlueprint(b, account, character);
     assertEquals(account, s.getConstructorUuid());
     assertEquals(character, s.getConstructorCharacterId());
-    freezes.when(() -> ConstructionFreezes.reason(account, character)).thenReturn("siege");
+    freezes.when(() -> ConstructionFreezes.reason(account, character, "boat")).thenReturn("siege");
     assertFalse(s.tick());
     assertEquals(2, s.getTimeLeft());
 
