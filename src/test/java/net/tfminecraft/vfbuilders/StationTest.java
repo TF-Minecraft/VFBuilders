@@ -103,6 +103,17 @@ class StationTest {
   }
 
   @Test
+  void restoredBuildWithMissingBlueprintStillChecksTheConstructor() {
+    var account = UUID.randomUUID();
+    var character = UUID.randomUUID();
+    var station = new ActiveStation(loc, definition, "missing", 5, null, account, character);
+    freezes.when(() -> ConstructionFreezes.reason(account, character, null)).thenReturn("pause");
+    assertFalse(station.tick());
+    assertEquals(5, station.getTimeLeft());
+    assertEquals("pause", station.getFreezeReason());
+  }
+
+  @Test
   void characterIsAskedForFreezesAndCarriedToCompletionAndCancellation() {
     var account = UUID.randomUUID();
     var character = UUID.randomUUID();
