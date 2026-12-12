@@ -278,11 +278,12 @@ class DomainTest {
         .getServicesManager()
         .register(ConstructionFreeze.class, byCharacter, plugin, ServicePriority.Normal);
     assertEquals("character frozen", ConstructionFreezes.reason(account, character));
-    assertEquals("character frozen", ConstructionFreezes.reason(account, character, "boat"));
     assertNull(ConstructionFreezes.reason(account));
     assertEquals(List.of(List.of(account, character)), seen.subList(0, 1));
     assertEquals(Arrays.asList(account, null), seen.get(1));
     assertNull(ConstructionFreezes.reason(null, character));
+    assertEquals(2, seen.size());
+    assertEquals("character frozen", ConstructionFreezes.reason(account, character, "boat"));
   }
 
   @Test
@@ -311,7 +312,6 @@ class DomainTest {
     assertEquals("war", ConstructionFreezes.reason(account, character));
     services.register(ConstructionFreeze.class, uuid -> "other", plugin, ServicePriority.Normal);
     assertEquals("other", ConstructionFreezes.reason(account, character, "boat"));
-    assertEquals(2, seen.size());
   }
 
   @Test
