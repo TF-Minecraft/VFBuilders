@@ -158,6 +158,9 @@ class StationTest {
     s.selectBlueprint(b, account, character);
     s.cancelConstruction();
     var cancelled = (net.tfminecraft.vfbuilders.events.VehicleConstructionCancelEvent) fired.get(1);
+    assertTrue(cancelled.materialsReturned());
+    assertFalse(new net.tfminecraft.vfbuilders.events.VehicleConstructionCancelEvent(
+        account, character, b, s, false).materialsReturned());
     assertEquals(account, cancelled.getConstructorUuid());
     assertEquals(character, cancelled.getConstructorCharacterId());
     assertNull(s.getConstructorCharacterId());
@@ -192,6 +195,20 @@ class StationTest {
     s.rebindDefinitions();
     assertSame(replacement, s.getStation());
     assertSame(updated, s.getBlueprint());
+    s.restorePaidType("karve");
+    s.rebindDefinitions();
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("windrider");
+    when(b.getVehicle()).thenReturn(type);
+    BlueprintLoader.get().put("boat", b);
+    s.rebindDefinitions();
+    assertSame(updated, s.getBlueprint());
+    when(type.getId()).thenReturn("karve");
+    s.rebindDefinitions();
+    assertSame(b, s.getBlueprint());
+    s.restorePaidType(null);
+    BlueprintLoader.get().put("boat", updated);
+    s.rebindDefinitions();
     BlueprintLoader.get().clear();
     s.rebindDefinitions();
     assertFalse(s.hasBlueprint());

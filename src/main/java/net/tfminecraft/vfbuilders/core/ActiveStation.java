@@ -35,6 +35,15 @@ public class ActiveStation {
     private UUID constructorUuid;
     private UUID constructorCharacterId;
     private String outputUuid;
+    private String paidType;
+
+    public String paidType() {
+        return paidType;
+    }
+
+    public void restorePaidType(String type) {
+        paidType = type;
+    }
     private java.util.Map<String, Integer> paidInputs = java.util.Map.of();
 
     public java.util.Map<String, Integer> getPaidInputs() {
@@ -136,6 +145,7 @@ public class ActiveStation {
         blueprint = b;
         buildId++;
         setPaidInputs(b.getInputs());
+        paidType = b.getVehicle() == null ? null : b.getVehicle().getId();
         timeLeft = b.getTime();
         this.constructorUuid = constructorUuid;
         this.constructorCharacterId = constructorCharacterId;
@@ -375,6 +385,9 @@ public class ActiveStation {
         }
         Blueprint updatedBlueprint = BlueprintLoader.getByString(blueprint.getId());
         if (updatedBlueprint != null) {
+            // Keep the original in-memory definition when the same blueprint ID is repurposed.
+            if (paidType != null && (updatedBlueprint.getVehicle() == null
+                    || !paidType.equals(updatedBlueprint.getVehicle().getId()))) return;
             blueprint = updatedBlueprint;
             return;
         }

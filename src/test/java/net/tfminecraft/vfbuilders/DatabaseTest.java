@@ -185,7 +185,7 @@ class DatabaseTest {
       var loaded = Database.loadStations();
       assertEquals(Set.of(loc), loaded.keySet());
       // a station whose building site is in a missing world is kept too; a stray number is skipped
-      verify(logger).warning(contains("Kept 3 saved station(s) whose world is not loaded here (no location, other-map, site-world)"));
+      verify(logger).warning(contains("Kept 3 saved station(s) awaiting their world, definition or receipt review (no location, other-map, site-world)"));
       // Saving works (it used to throw on the world-less station) and keeps the other server's entries.
       assertTrue(Database.saveStationsNow(loaded));
       String saved = Files.readString(file);
@@ -288,6 +288,36 @@ class DatabaseTest {
         BlueprintLoader.get().put("boat", blueprint);
         when(blueprint.getVehicle()).thenReturn(vehicle);
         Files.writeString(file, snapshot);
+        Database.loadStations();
+
+        station.selectBlueprint(blueprint, account, character);
+        station.setPaidInputs(Map.of("v.oak_log", 16));
+        Database.saveStations(Map.of(loc, station));
+        String current = Files.readString(file);
+        assertEquals("karve", Database.loadStations().get(loc).paidType());
+        when(vehicle.getId()).thenReturn("scout");
+        assertTrue(Database.loadStations().isEmpty());
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(), character));
+        when(blueprint.getVehicle()).thenReturn(null);
+        assertTrue(Database.loadStations().isEmpty());
+        BlueprintLoader.get().clear();
+        assertTrue(Database.loadStations().isEmpty());
+        BlueprintLoader.get().put("boat", blueprint);
+        when(blueprint.getVehicle()).thenReturn(vehicle);
+        when(vehicle.getId()).thenReturn("karve");
+        var stripped = com.google.gson.JsonParser.parseString(current).getAsJsonArray();
+        var row = stripped.get(0).getAsJsonObject();
+        row.remove("paidInputs");
+        row.remove("paidType");
+        Files.writeString(file, stripped.toString().replace("build-world", "other-location"));
+        Database.loadStations();
+        Files.writeString(file, stripped.toString());
+        assertTrue(Database.loadStations().isEmpty());
+        assertTrue(Database.isParkedAt(loc));
+        assertTrue(Database.activateParked().isEmpty());
+        Database.saveStations(Map.of());
+        assertTrue(Files.readString(file).contains("previousBuild"));
+        Files.writeString(file, current);
         Database.loadStations();
 
         station.selectBlueprint(blueprint, account, null);
