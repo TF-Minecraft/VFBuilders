@@ -261,6 +261,13 @@ class DatabaseTest {
         station.selectBlueprint(blueprint, account, character);
         station.setPaidInputs(Map.of("v.oak_log", 16));
         station.setOutputUuid("constructed-output");
+        var blocked = Files.createDirectory(file.resolveSibling("station-receipts.json"));
+        try {
+          assertFalse(Database.saveStationsNow(Map.of(loc, station)));
+          assertFalse(Files.exists(file));
+        } finally {
+          Files.delete(blocked);
+        }
         Database.saveStations(Map.of(loc, station));
         var restored = Database.loadStations().get(loc);
         assertEquals(account, restored.getConstructorUuid());
