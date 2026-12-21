@@ -259,12 +259,28 @@ class DatabaseTest {
         world.unloadChunk(0, 0);
         var station = new ActiveStation(loc, definition);
         station.selectBlueprint(blueprint, account, character);
+        station.setPaidInputs(Map.of("v.oak_log", 16));
         station.setOutputUuid("constructed-output");
         Database.saveStations(Map.of(loc, station));
         var restored = Database.loadStations().get(loc);
         assertEquals(account, restored.getConstructorUuid());
         assertEquals(character, restored.getConstructorCharacterId());
         assertEquals("constructed-output", restored.getOutputUuid());
+        assertEquals(Map.of("v.oak_log", 16), restored.getPaidInputs());
+        var vehicle = mock(net.tfminecraft.vehicleframework.vehicles.Vehicle.class);
+        when(vehicle.getId()).thenReturn("karve");
+        when(blueprint.getVehicle()).thenReturn(vehicle);
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(loc, restored), character));
+        assertTrue(Database.pendingVehicleTypes(Map.of(loc, restored), account).isEmpty());
+        assertTrue(Database.pendingVehicleTypes(Map.of(loc, new ActiveStation(loc, definition)), account).isEmpty());
+        when(VFBuilders.plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        var snapshot = Files.readString(file);
+        Files.writeString(file, snapshot.replace("build-world", "parked-world"));
+        Database.loadStations();
+        assertTrue(Database.pendingVehicleTypes(Map.of(), account).isEmpty());
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(), character));
+        Files.writeString(file, snapshot);
+        Database.loadStations();
 
         station.selectBlueprint(blueprint, account, null);
         Database.saveStations(Map.of(loc, station));

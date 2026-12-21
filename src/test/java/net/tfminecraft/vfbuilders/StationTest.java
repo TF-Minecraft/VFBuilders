@@ -435,4 +435,36 @@ class StationTest {
       verify(persistence).saveLive(vehicle);
     }
   }
+
+  public static class Receipts {
+    public void recordBuild(String uuid, String type, java.util.Map<String, Integer> paid) {
+      if (uuid.equals("bad")) throw new IllegalStateException();
+      assertEquals("cart", type);
+    }
+  }
+
+  @Test void receiptFailureDoesNotAssignOrClearTheBuild() {
+    var station = readyStation();
+    var vehicle = mock(ActiveVehicle.class);
+    when(vehicle.getUUID()).thenReturn("failed");
+    try (var vf = mockStatic(VehicleFramework.class); var receipts = mockStatic(ActiveStation.class)) {
+      var manager = mock(VehicleManager.class);
+      vf.when(VehicleFramework::getVehicleManager).thenReturn(manager);
+      when(manager.spawn(loc, (Vehicle) null)).thenReturn(vehicle);
+      station.complete();
+      assertTrue(station.hasBlueprint());
+      verify(persistence, never()).saveLive(vehicle);
+    }
+  }
+
+  @Test void receiptCompatibilityAndFailure() {
+    var inputs = java.util.Map.of("v.oak_log", 16);
+    assertTrue(ActiveStation.recordInputs(new Object(), "old", "cart", inputs));
+    assertTrue(ActiveStation.recordInputs(new Receipts(), "good", "cart", inputs));
+    assertFalse(ActiveStation.recordInputs(new Receipts(), "bad", "cart", inputs));
+    var plugin = mock(VFBuilders.class, CALLS_REAL_METHODS);
+    assertThrows(IllegalStateException.class, () -> plugin.pendingVehicleTypes(UUID.randomUUID()));
+    var manager = new net.tfminecraft.vfbuilders.managers.StationManager();
+    assertTrue(manager.pendingVehicleTypes(UUID.randomUUID()).isEmpty());
+  }
 }

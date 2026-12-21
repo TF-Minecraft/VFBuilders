@@ -122,6 +122,24 @@ public class Database {
         return writer;
     }
 
+    /** Include stations in unloaded worlds, whose records are parked until their world is available. */
+    public static List<String> pendingVehicleTypes(Map<Location, ActiveStation> stations, UUID character) {
+        List<String> types = new ArrayList<>();
+        for (var station : stations.values()) {
+            if (station.hasBlueprint() && character.equals(station.getConstructorCharacterId())) {
+                types.add(station.getBlueprint().getVehicle().getId());
+            }
+        }
+        for (JsonObject raw : parked) {
+            StationData data = gson.fromJson(raw, StationData.class);
+            if (character.toString().equals(data.constructorCharacterId)) {
+                types.add(net.tfminecraft.vfbuilders.loaders.BlueprintLoader.getByString(data.blueprintId)
+                        .getVehicle().getId());
+            }
+        }
+        return types;
+    }
+
     private static Snapshot snapshot(Map<Location, ActiveStation> stations) {
         List<StationData> dataList = new ArrayList<>();
 
@@ -134,6 +152,7 @@ public class Database {
             data.timeLeft = station.getTimeLeft();
             data.outputUuid = station.getOutputUuid();
             if (station.hasBlueprint()) {
+                data.paidInputs = station.getPaidInputs();
                 data.constructorUuid = toText(station.getConstructorUuid());
                 data.constructorCharacterId = toText(station.getConstructorCharacterId());
             }
@@ -277,6 +296,7 @@ public class Database {
             toUuid(data.constructorCharacterId)
         );
         station.setOutputUuid(data.outputUuid);
+        station.setPaidInputs(data.paidInputs);
         return station;
     }
 
@@ -325,6 +345,7 @@ public class Database {
         String constructorUuid;
         String constructorCharacterId;
         String outputUuid;
+        Map<String, Integer> paidInputs = Map.of();
     }
 }
 

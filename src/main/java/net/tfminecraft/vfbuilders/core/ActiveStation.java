@@ -35,6 +35,30 @@ public class ActiveStation {
     private UUID constructorUuid;
     private UUID constructorCharacterId;
     private String outputUuid;
+    private java.util.Map<String, Integer> paidInputs = java.util.Map.of();
+
+    public java.util.Map<String, Integer> getPaidInputs() {
+        return paidInputs;
+    }
+
+    public void setPaidInputs(java.util.Map<String, Integer> inputs) {
+        paidInputs = java.util.Map.copyOf(inputs);
+    }
+
+    // Keep building against the released VF API. A failed receipt write must retry before ownership is assigned.
+    public static boolean recordInputs(Object repository, String uuid, String type, java.util.Map<String, Integer> inputs) {
+        if (inputs.isEmpty()) return true;
+        try {
+            repository.getClass().getMethod("recordBuild", String.class, String.class, java.util.Map.class)
+                    .invoke(repository, uuid, type, inputs);
+            return true;
+        } catch (NoSuchMethodException olderFramework) {
+            return true;
+        } catch (ReflectiveOperationException ex) {
+            VFLogger.log("Cannot store construction receipt for " + uuid + ": " + ex);
+            return false;
+        }
+    }
     private boolean constructionEventSent;
     private BooleanSupplier checkpoint = () -> true;
 
@@ -100,6 +124,7 @@ public class ActiveStation {
     public void selectBlueprint(Blueprint b, UUID constructorUuid, UUID constructorCharacterId) {
         blueprint = b;
         buildId++;
+        setPaidInputs(b.getInputs());
         timeLeft = b.getTime();
         this.constructorUuid = constructorUuid;
         this.constructorCharacterId = constructorCharacterId;
@@ -177,6 +202,7 @@ public class ActiveStation {
             return;
         }
 
+        if (!recordInputs(persistence.repository(), outputUuid, vehicle.getId(), paidInputs)) return;
         Location completedSpawn = spawnLoc.clone();
         if (!constructionEventSent) {
             constructionEventSent = true;

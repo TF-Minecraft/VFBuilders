@@ -59,6 +59,10 @@ public class StationManager implements Listener {
     InventoryManager inv = new InventoryManager();
     static final String CANCEL_OTHERS = "vfbuilders.cancel.others";
 
+    public List<String> pendingVehicleTypes(UUID character) {
+        return Database.pendingVehicleTypes(stations, character);
+    }
+
     public ActiveStation getStation(Block b) {
         if(stations.containsKey(b.getLocation())) return stations.get(b.getLocation());
         // A saved station waiting for its building site's world to load stays inert until then.
@@ -361,6 +365,11 @@ public class StationManager implements Listener {
             return;
         }
 
+        // Event listeners may have changed the inventory since the placement check.
+        if (!blueprint.hasInputs(p)) {
+            activePlacements.remove(uuid);
+            return;
+        }
         // Take the inputs and set the location
         blueprint.takeInputs(p);
         placement.getStation().setSpawnLocation(clickLoc);
