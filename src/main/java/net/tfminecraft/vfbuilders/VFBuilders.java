@@ -25,6 +25,11 @@ public class VFBuilders extends JavaPlugin {
 	private final BlueprintLoader blueprintLoader = new BlueprintLoader();
 	private final CategoryLoader categoryLoader = new CategoryLoader();
 
+    public java.util.List<String> pendingVehicleTypes(java.util.UUID character) {
+        if (!isEnabled()) throw new IllegalStateException("Construction unavailable");
+        return stationManager.pendingVehicleTypes(character);
+    }
+
     @Override
     public void onEnable() {
         plugin = this;

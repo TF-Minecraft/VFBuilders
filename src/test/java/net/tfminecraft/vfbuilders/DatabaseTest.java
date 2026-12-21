@@ -185,7 +185,7 @@ class DatabaseTest {
       var loaded = Database.loadStations();
       assertEquals(Set.of(loc), loaded.keySet());
       // a station whose building site is in a missing world is kept too; a stray number is skipped
-      verify(logger).warning(contains("Kept 3 saved station(s) whose world is not loaded here (no location, other-map, site-world)"));
+      verify(logger).warning(contains("Kept 3 saved station(s) awaiting their world, definition or receipt review (no location, other-map, site-world)"));
       // Saving works (it used to throw on the world-less station) and keeps the other server's entries.
       assertTrue(Database.saveStationsNow(loaded));
       String saved = Files.readString(file);
@@ -259,12 +259,73 @@ class DatabaseTest {
         world.unloadChunk(0, 0);
         var station = new ActiveStation(loc, definition);
         station.selectBlueprint(blueprint, account, character);
+        station.setPaidInputs(Map.of("v.oak_log", 16));
         station.setOutputUuid("constructed-output");
+        var blocked = Files.createDirectory(file.resolveSibling("station-receipts.json"));
+        try {
+          assertFalse(Database.saveStationsNow(Map.of(loc, station)));
+          assertFalse(Files.exists(file));
+        } finally {
+          Files.delete(blocked);
+        }
         Database.saveStations(Map.of(loc, station));
         var restored = Database.loadStations().get(loc);
         assertEquals(account, restored.getConstructorUuid());
         assertEquals(character, restored.getConstructorCharacterId());
         assertEquals("constructed-output", restored.getOutputUuid());
+        assertEquals(Map.of("v.oak_log", 16), restored.getPaidInputs());
+        var vehicle = mock(net.tfminecraft.vehicleframework.vehicles.Vehicle.class);
+        when(vehicle.getId()).thenReturn("karve");
+        when(blueprint.getVehicle()).thenReturn(vehicle);
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(loc, restored), character));
+        assertTrue(Database.pendingVehicleTypes(Map.of(loc, restored), account).isEmpty());
+        assertTrue(Database.pendingVehicleTypes(Map.of(loc, new ActiveStation(loc, definition)), account).isEmpty());
+        when(VFBuilders.plugin.getLogger()).thenReturn(java.util.logging.Logger.getAnonymousLogger());
+        var snapshot = Files.readString(file);
+        Files.writeString(file, snapshot.replace("build-world", "parked-world"));
+        Database.loadStations();
+        assertTrue(Database.pendingVehicleTypes(Map.of(), account).isEmpty());
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(), character));
+        when(blueprint.getVehicle()).thenReturn(null);
+        assertTrue(Database.pendingVehicleTypes(Map.of(loc, restored), character).isEmpty());
+        assertNull(restored.receiptWriter(new Object()));
+        assertTrue(Database.pendingVehicleTypes(Map.of(), character).isEmpty());
+        BlueprintLoader.get().remove("boat");
+        assertTrue(Database.pendingVehicleTypes(Map.of(), character).isEmpty());
+        BlueprintLoader.get().put("boat", blueprint);
+        when(blueprint.getVehicle()).thenReturn(vehicle);
+        Files.writeString(file, snapshot);
+        Database.loadStations();
+
+        station.selectBlueprint(blueprint, account, character);
+        station.setPaidInputs(Map.of("v.oak_log", 16));
+        Database.saveStations(Map.of(loc, station));
+        String current = Files.readString(file);
+        assertEquals("karve", Database.loadStations().get(loc).paidType());
+        when(vehicle.getId()).thenReturn("scout");
+        assertTrue(Database.loadStations().isEmpty());
+        assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(), character));
+        when(blueprint.getVehicle()).thenReturn(null);
+        assertTrue(Database.loadStations().isEmpty());
+        BlueprintLoader.get().clear();
+        assertTrue(Database.loadStations().isEmpty());
+        BlueprintLoader.get().put("boat", blueprint);
+        when(blueprint.getVehicle()).thenReturn(vehicle);
+        when(vehicle.getId()).thenReturn("karve");
+        var stripped = com.google.gson.JsonParser.parseString(current).getAsJsonArray();
+        var row = stripped.get(0).getAsJsonObject();
+        row.remove("paidInputs");
+        row.remove("paidType");
+        Files.writeString(file, stripped.toString().replace("build-world", "other-location"));
+        Database.loadStations();
+        Files.writeString(file, stripped.toString());
+        assertTrue(Database.loadStations().isEmpty());
+        assertTrue(Database.isParkedAt(loc));
+        assertTrue(Database.activateParked().isEmpty());
+        Database.saveStations(Map.of());
+        assertTrue(Files.readString(file).contains("previousBuild"));
+        Files.writeString(file, current);
+        Database.loadStations();
 
         station.selectBlueprint(blueprint, account, null);
         Database.saveStations(Map.of(loc, station));

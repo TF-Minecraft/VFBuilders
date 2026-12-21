@@ -9,8 +9,7 @@ import net.tfminecraft.vfbuilders.core.ActiveStation;
 import net.tfminecraft.vfbuilders.core.Blueprint;
 
 /**
- * Fired when a started construction is abandoned, after its materials are dropped back
- * at the station (the station was removed, or its blueprint disappeared on reload).
+ * Releases the station reservation. Check materialsReturned() before treating this as a refund.
  */
 public class VehicleConstructionCancelEvent extends Event {
     private static final HandlerList HANDLERS = new HandlerList();
@@ -19,6 +18,11 @@ public class VehicleConstructionCancelEvent extends Event {
     private final UUID constructorCharacterId;
     private final Blueprint blueprint;
     private final ActiveStation station;
+    private final boolean materialsReturned;
+
+    public boolean materialsReturned() {
+        return materialsReturned;
+    }
 
     public VehicleConstructionCancelEvent(UUID constructorUuid, Blueprint blueprint, ActiveStation station) {
         this(constructorUuid, null, blueprint, station);
@@ -26,6 +30,12 @@ public class VehicleConstructionCancelEvent extends Event {
 
     public VehicleConstructionCancelEvent(
             UUID constructorUuid, UUID constructorCharacterId, Blueprint blueprint, ActiveStation station) {
+        this(constructorUuid, constructorCharacterId, blueprint, station, true);
+    }
+
+    public VehicleConstructionCancelEvent(UUID constructorUuid, UUID constructorCharacterId,
+            Blueprint blueprint, ActiveStation station, boolean materialsReturned) {
+        this.materialsReturned = materialsReturned;
         this.constructorUuid = constructorUuid;
         this.constructorCharacterId = constructorCharacterId;
         this.blueprint = blueprint;

@@ -158,6 +158,9 @@ class StationTest {
     s.selectBlueprint(b, account, character);
     s.cancelConstruction();
     var cancelled = (net.tfminecraft.vfbuilders.events.VehicleConstructionCancelEvent) fired.get(1);
+    assertTrue(cancelled.materialsReturned());
+    assertFalse(new net.tfminecraft.vfbuilders.events.VehicleConstructionCancelEvent(
+        account, character, b, s, false).materialsReturned());
     assertEquals(account, cancelled.getConstructorUuid());
     assertEquals(character, cancelled.getConstructorCharacterId());
     assertNull(s.getConstructorCharacterId());
@@ -192,6 +195,20 @@ class StationTest {
     s.rebindDefinitions();
     assertSame(replacement, s.getStation());
     assertSame(updated, s.getBlueprint());
+    s.restorePaidType("karve");
+    s.rebindDefinitions();
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("windrider");
+    when(b.getVehicle()).thenReturn(type);
+    BlueprintLoader.get().put("boat", b);
+    s.rebindDefinitions();
+    assertSame(updated, s.getBlueprint());
+    when(type.getId()).thenReturn("karve");
+    s.rebindDefinitions();
+    assertSame(b, s.getBlueprint());
+    s.restorePaidType(null);
+    BlueprintLoader.get().put("boat", updated);
+    s.rebindDefinitions();
     BlueprintLoader.get().clear();
     s.rebindDefinitions();
     assertFalse(s.hasBlueprint());
@@ -434,5 +451,50 @@ class StationTest {
       verify(manager).spawn(loc, (Vehicle) null);
       verify(persistence).saveLive(vehicle);
     }
+  }
+
+  public static class Receipts {
+    public void recordBuild(String uuid, String type, java.util.Map<String, Integer> paid) {
+      if (uuid.equals("bad")) throw new IllegalStateException();
+      assertEquals("windrider", type);
+    }
+  }
+
+  @Test void receiptFailureDoesNotAssignOrClearTheBuild() {
+    var station = spy(readyStation());
+    var vehicle = mock(ActiveVehicle.class);
+    when(vehicle.getUUID()).thenReturn("bad");
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("windrider");
+    when(b.getVehicle()).thenReturn(type);
+    station.setPaidInputs(java.util.Map.of("v.oak_log", 16));
+    try (var vf = mockStatic(VehicleFramework.class)) {
+      var manager = mock(VehicleManager.class);
+      vf.when(VehicleFramework::getVehicleManager).thenReturn(manager);
+      when(manager.spawn(loc, type)).thenReturn(vehicle);
+      station.complete();
+      verify(manager, never()).spawn(loc, type);
+      assertTrue(station.hasBlueprint());
+      var writer = station.receiptWriter(new Receipts());
+      assertTrue(writer.test("good"));
+      doReturn(writer).when(station).receiptWriter(any());
+      station.complete();
+      verify(vehicle).remove(net.tfminecraft.vehicleframework.enums.VehicleRemoveReason.UNLOAD);
+      assertNull(station.getOutputUuid());
+      verify(persistence, never()).saveLive(vehicle);
+    }
+  }
+
+  @Test void receiptCompatibilityAndFailure() {
+    var station = readyStation();
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("horse_cart");
+    when(b.getVehicle()).thenReturn(type);
+    station.setPaidInputs(java.util.Map.of("v.oak_log", 16));
+    assertTrue(station.receiptWriter(new Object()).test("military"));
+    var plugin = mock(VFBuilders.class, CALLS_REAL_METHODS);
+    assertThrows(IllegalStateException.class, () -> plugin.pendingVehicleTypes(UUID.randomUUID()));
+    var manager = new net.tfminecraft.vfbuilders.managers.StationManager();
+    assertTrue(manager.pendingVehicleTypes(UUID.randomUUID()).isEmpty());
   }
 }

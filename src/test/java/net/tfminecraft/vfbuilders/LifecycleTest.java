@@ -24,6 +24,7 @@ class LifecycleTest {
         var log = mockStatic(VFLogger.class)) {
       db.when(Database::loadStations).thenReturn(new HashMap<>());
       var p = MockBukkit.load(VFBuilders.class);
+      org.junit.jupiter.api.Assertions.assertTrue(p.pendingVehicleTypes(java.util.UUID.randomUUID()).isEmpty());
       assertSame(p, VFBuilders.plugin);
       assertNotNull(p.getCommand("vfbuilders").getExecutor());
       assertNotNull(p.getCommand("vfbuilders").getTabCompleter());

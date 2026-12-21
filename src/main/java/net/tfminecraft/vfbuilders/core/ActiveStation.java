@@ -35,6 +35,50 @@ public class ActiveStation {
     private UUID constructorUuid;
     private UUID constructorCharacterId;
     private String outputUuid;
+    private String paidType;
+
+    public String paidType() {
+        return paidType;
+    }
+
+    public void restorePaidType(String type) {
+        paidType = type;
+    }
+    private java.util.Map<String, Integer> paidInputs = java.util.Map.of();
+
+    public java.util.Map<String, Integer> getPaidInputs() {
+        return paidInputs;
+    }
+
+    public void setPaidInputs(java.util.Map<String, Integer> inputs) {
+        paidInputs = java.util.Map.copyOf(inputs);
+    }
+
+    // Keep building against the released VF API. A failed receipt write must retry before ownership is assigned.
+    private static final java.util.Set<String> REFUNDABLE = java.util.Set.of(
+            "wooden_cart", "small_car", "windrider", "scout", "karve");
+
+    public java.util.function.Predicate<String> receiptWriter(Object repository) {
+        if (paidInputs.isEmpty()) return uuid -> true;
+        if (blueprint.getVehicle() == null) return null;
+        String type = blueprint.getVehicle().getId();
+        if (!REFUNDABLE.contains(type)) return uuid -> true;
+        try {
+            var method = repository.getClass().getMethod("recordBuild", String.class, String.class, java.util.Map.class);
+            return uuid -> {
+                try {
+                    method.invoke(repository, uuid, type, paidInputs);
+                    return true;
+                } catch (ReflectiveOperationException ex) {
+                    VFLogger.log("Cannot store construction receipt for " + uuid + ": " + ex);
+                    return false;
+                }
+            };
+        } catch (NoSuchMethodException olderFramework) {
+            VFLogger.log("Waiting for VehicleFramework construction receipt support at " + loc);
+            return null;
+        }
+    }
     private boolean constructionEventSent;
     private BooleanSupplier checkpoint = () -> true;
 
@@ -100,6 +144,8 @@ public class ActiveStation {
     public void selectBlueprint(Blueprint b, UUID constructorUuid, UUID constructorCharacterId) {
         blueprint = b;
         buildId++;
+        setPaidInputs(b.getInputs());
+        paidType = b.getVehicle() == null ? null : b.getVehicle().getId();
         timeLeft = b.getTime();
         this.constructorUuid = constructorUuid;
         this.constructorCharacterId = constructorCharacterId;
@@ -159,6 +205,8 @@ public class ActiveStation {
             clearConstructionDurably();
             return;
         }
+        var writer = receiptWriter(persistence.repository());
+        if (writer == null) return;
         ActiveVehicle vehicle = outputUuid == null ? null : manager.getByUUID(outputUuid);
         if (vehicle == null) {
             vehicle = manager.spawn(spawnLoc, blueprint.getVehicle());
@@ -177,6 +225,12 @@ public class ActiveStation {
             return;
         }
 
+        if (!writer.test(outputUuid)) {
+            // Do not let an unload or autosave persist an unowned output and bypass the retry.
+            vehicle.remove(VehicleRemoveReason.UNLOAD);
+            outputUuid = null;
+            return;
+        }
         Location completedSpawn = spawnLoc.clone();
         if (!constructionEventSent) {
             constructionEventSent = true;
@@ -331,6 +385,9 @@ public class ActiveStation {
         }
         Blueprint updatedBlueprint = BlueprintLoader.getByString(blueprint.getId());
         if (updatedBlueprint != null) {
+            // Keep the original in-memory definition when the same blueprint ID is repurposed.
+            if (paidType != null && (updatedBlueprint.getVehicle() == null
+                    || !paidType.equals(updatedBlueprint.getVehicle().getId()))) return;
             blueprint = updatedBlueprint;
             return;
         }

@@ -238,6 +238,11 @@ class ManagerTest {
     manager.onPlayerLeftClick(left());
     assertTrue(placements().isEmpty());
     verify(b, never()).takeInputs(player);
+    when(b.hasInputs(player)).thenReturn(true, false);
+    placements().put(player.getUniqueId(), new ActivePlacement(player, s, b));
+    manager.onPlayerLeftClick(left());
+    verify(b, never()).takeInputs(player);
+    assertTrue(placements().isEmpty());
     when(b.hasInputs(player)).thenReturn(true);
     placements().put(player.getUniqueId(), new ActivePlacement(player, s, b));
     manager.onPlayerLeftClick(left());

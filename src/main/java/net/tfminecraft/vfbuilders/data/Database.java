@@ -122,6 +122,31 @@ public class Database {
         return writer;
     }
 
+    /** Include stations in unloaded worlds, whose records are parked until their world is available. */
+    public static List<String> pendingVehicleTypes(Map<Location, ActiveStation> stations, UUID character) {
+        List<String> types = new ArrayList<>();
+        for (var station : stations.values()) {
+            if (station.hasBlueprint() && character.equals(station.getConstructorCharacterId())
+                    && station.getBlueprint().getVehicle() != null) {
+                types.add(station.getBlueprint().getVehicle().getId());
+            }
+        }
+        for (JsonObject raw : parked) {
+            StationData data = gson.fromJson(raw, StationData.class);
+            if (character.toString().equals(data.constructorCharacterId)) {
+                if (data.paidType != null) {
+                    types.add(data.paidType);
+                    continue;
+                }
+                var blueprint = net.tfminecraft.vfbuilders.loaders.BlueprintLoader.getByString(data.blueprintId);
+                if (blueprint != null && blueprint.getVehicle() != null) {
+                    types.add(blueprint.getVehicle().getId());
+                }
+            }
+        }
+        return types;
+    }
+
     private static Snapshot snapshot(Map<Location, ActiveStation> stations) {
         List<StationData> dataList = new ArrayList<>();
 
@@ -134,6 +159,8 @@ public class Database {
             data.timeLeft = station.getTimeLeft();
             data.outputUuid = station.getOutputUuid();
             if (station.hasBlueprint()) {
+                data.paidInputs = station.getPaidInputs();
+                data.paidType = station.paidType();
                 data.constructorUuid = toText(station.getConstructorUuid());
                 data.constructorCharacterId = toText(station.getConstructorCharacterId());
             }
@@ -154,7 +181,35 @@ public class Database {
         synchronized (WRITE_LOCK) {
             if (snapshot.sequence() < newestWrite) return true; // A newer snapshot already wrote.
             newestWrite = snapshot.sequence();
+            // Older versions rewrite stations.json without receipt fields. Preserve evidence
+            // independently before accepting a new paid build, even across a downgrade.
+            JsonArray paid = new JsonArray();
+            for (var entry : snapshot.stations()) {
+                var row = entry.getAsJsonObject();
+                if (row.has("paidInputs") && row.getAsJsonObject("paidInputs").size() > 0) paid.add(row);
+            }
+            File ledger = ledger(snapshot.target());
+            if ((!paid.isEmpty() || ledger.exists()) && !writeFile(ledger, paid)) return false;
             return writeFile(snapshot.target(), snapshot.stations());
+        }
+    }
+
+    private static File ledger(File stations) {
+        return new File(stations.getParentFile(), "station-receipts.json");
+    }
+
+    // Old builds lack a durable unique job ID. Never pay an earlier job's materials automatically.
+    private static void protectStrippedReceipt(JsonObject raw, JsonArray receipts) {
+        if (raw.has("paidInputs") || !raw.has("blueprintId")) return;
+        for (var entry : receipts) {
+            var paid = entry.getAsJsonObject();
+            if (Objects.equals(raw.get("location"), paid.get("location"))) {
+                raw.add("paidInputs", paid.get("paidInputs"));
+                raw.add("paidType", paid.get("paidType"));
+                raw.add("previousBuild", java.util.Objects.requireNonNullElse(paid.get("previousBuild"), paid));
+                raw.addProperty("needsReview", true);
+                return;
+            }
         }
     }
 
@@ -193,11 +248,14 @@ public class Database {
         if (!file.exists()) return loaded;
 
         try (Reader reader = new FileReader(file)) {
+            var receipts = ledger(file).exists()
+                    ? JsonParser.parseString(Files.readString(ledger(file).toPath())).getAsJsonArray() : new JsonArray();
             JsonElement root = JsonParser.parseReader(reader);
             Set<String> unloadedWorlds = new TreeSet<>();
             for (JsonElement element : root.isJsonArray() ? root.getAsJsonArray() : new JsonArray()) {
                 if (!element.isJsonObject()) continue;
                 JsonObject raw = element.getAsJsonObject();
+                protectStrippedReceipt(raw, receipts);
                 StationData data = gson.fromJson(raw, StationData.class);
                 String missing = missingWorld(data);
                 if (missing != null) {
@@ -210,8 +268,8 @@ public class Database {
             }
             if (!parked.isEmpty()) {
                 VFBuilders.plugin.getLogger().warning("Kept " + parked.size()
-                    + " saved station(s) whose world is not loaded here (" + String.join(", ", unloadedWorlds)
-                    + "); they are saved back unchanged and come back when the world loads.");
+                    + " saved station(s) awaiting their world, definition or receipt review (" + String.join(", ", unloadedWorlds)
+                    + "); inspect data/stations.json before releasing any held build.");
             }
         } catch (IOException e) {
             e.printStackTrace();
@@ -255,6 +313,12 @@ public class Database {
 
     /** The world a saved station needs that is not loaded (its own, then its site's), or null. */
     private static String missingWorld(StationData data) {
+        if (data.needsReview) return "receipt review required";
+        if (data.paidType != null) {
+            var definition = net.tfminecraft.vfbuilders.loaders.BlueprintLoader.getByString(data.blueprintId);
+            if (definition == null || definition.getVehicle() == null
+                    || !data.paidType.equals(definition.getVehicle().getId())) return "changed blueprint";
+        }
         if (data.location == null) return "no location";
         if (Bukkit.getWorld(String.valueOf(data.location.world)) == null) return String.valueOf(data.location.world);
         if (data.spawnLocation != null && Bukkit.getWorld(String.valueOf(data.spawnLocation.world)) == null) {
@@ -277,6 +341,8 @@ public class Database {
             toUuid(data.constructorCharacterId)
         );
         station.setOutputUuid(data.outputUuid);
+        station.setPaidInputs(data.paidInputs);
+        station.restorePaidType(data.paidType);
         return station;
     }
 
@@ -325,6 +391,9 @@ public class Database {
         String constructorUuid;
         String constructorCharacterId;
         String outputUuid;
+        String paidType;
+        boolean needsReview;
+        Map<String, Integer> paidInputs = Map.of();
     }
 }
 
