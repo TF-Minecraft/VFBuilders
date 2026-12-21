@@ -126,7 +126,8 @@ public class Database {
     public static List<String> pendingVehicleTypes(Map<Location, ActiveStation> stations, UUID character) {
         List<String> types = new ArrayList<>();
         for (var station : stations.values()) {
-            if (station.hasBlueprint() && character.equals(station.getConstructorCharacterId())) {
+            if (station.hasBlueprint() && character.equals(station.getConstructorCharacterId())
+                    && station.getBlueprint().getVehicle() != null) {
                 types.add(station.getBlueprint().getVehicle().getId());
             }
         }

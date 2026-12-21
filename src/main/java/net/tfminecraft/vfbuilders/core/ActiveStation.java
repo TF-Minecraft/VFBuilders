@@ -51,6 +51,7 @@ public class ActiveStation {
 
     public java.util.function.Predicate<String> receiptWriter(Object repository) {
         if (paidInputs.isEmpty()) return uuid -> true;
+        if (blueprint.getVehicle() == null) return null;
         String type = blueprint.getVehicle().getId();
         if (!REFUNDABLE.contains(type)) return uuid -> true;
         try {
