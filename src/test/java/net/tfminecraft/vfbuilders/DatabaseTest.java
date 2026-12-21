@@ -279,6 +279,12 @@ class DatabaseTest {
         Database.loadStations();
         assertTrue(Database.pendingVehicleTypes(Map.of(), account).isEmpty());
         assertEquals(java.util.List.of("karve"), Database.pendingVehicleTypes(Map.of(), character));
+        when(blueprint.getVehicle()).thenReturn(null);
+        assertTrue(Database.pendingVehicleTypes(Map.of(), character).isEmpty());
+        BlueprintLoader.get().remove("boat");
+        assertTrue(Database.pendingVehicleTypes(Map.of(), character).isEmpty());
+        BlueprintLoader.get().put("boat", blueprint);
+        when(blueprint.getVehicle()).thenReturn(vehicle);
         Files.writeString(file, snapshot);
         Database.loadStations();
 

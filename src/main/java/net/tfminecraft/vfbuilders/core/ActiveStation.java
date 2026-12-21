@@ -46,17 +46,27 @@ public class ActiveStation {
     }
 
     // Keep building against the released VF API. A failed receipt write must retry before ownership is assigned.
-    public static boolean recordInputs(Object repository, String uuid, String type, java.util.Map<String, Integer> inputs) {
-        if (inputs.isEmpty()) return true;
+    private static final java.util.Set<String> REFUNDABLE = java.util.Set.of(
+            "wooden_cart", "small_car", "windrider", "scout", "karve");
+
+    public java.util.function.Predicate<String> receiptWriter(Object repository) {
+        if (paidInputs.isEmpty()) return uuid -> true;
+        String type = blueprint.getVehicle().getId();
+        if (!REFUNDABLE.contains(type)) return uuid -> true;
         try {
-            repository.getClass().getMethod("recordBuild", String.class, String.class, java.util.Map.class)
-                    .invoke(repository, uuid, type, inputs);
-            return true;
+            var method = repository.getClass().getMethod("recordBuild", String.class, String.class, java.util.Map.class);
+            return uuid -> {
+                try {
+                    method.invoke(repository, uuid, type, paidInputs);
+                    return true;
+                } catch (ReflectiveOperationException ex) {
+                    VFLogger.log("Cannot store construction receipt for " + uuid + ": " + ex);
+                    return false;
+                }
+            };
         } catch (NoSuchMethodException olderFramework) {
-            return true;
-        } catch (ReflectiveOperationException ex) {
-            VFLogger.log("Cannot store construction receipt for " + uuid + ": " + ex);
-            return false;
+            VFLogger.log("Waiting for VehicleFramework construction receipt support at " + loc);
+            return null;
         }
     }
     private boolean constructionEventSent;
@@ -184,6 +194,8 @@ public class ActiveStation {
             clearConstructionDurably();
             return;
         }
+        var writer = receiptWriter(persistence.repository());
+        if (writer == null) return;
         ActiveVehicle vehicle = outputUuid == null ? null : manager.getByUUID(outputUuid);
         if (vehicle == null) {
             vehicle = manager.spawn(spawnLoc, blueprint.getVehicle());
@@ -202,7 +214,7 @@ public class ActiveStation {
             return;
         }
 
-        if (!recordInputs(persistence.repository(), outputUuid, vehicle.getId(), paidInputs)) {
+        if (!writer.test(outputUuid)) {
             // Do not let an unload or autosave persist an unowned output and bypass the retry.
             vehicle.remove(VehicleRemoveReason.UNLOAD);
             outputUuid = null;

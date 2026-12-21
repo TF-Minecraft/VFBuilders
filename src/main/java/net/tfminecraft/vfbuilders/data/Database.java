@@ -133,8 +133,10 @@ public class Database {
         for (JsonObject raw : parked) {
             StationData data = gson.fromJson(raw, StationData.class);
             if (character.toString().equals(data.constructorCharacterId)) {
-                types.add(net.tfminecraft.vfbuilders.loaders.BlueprintLoader.getByString(data.blueprintId)
-                        .getVehicle().getId());
+                var blueprint = net.tfminecraft.vfbuilders.loaders.BlueprintLoader.getByString(data.blueprintId);
+                if (blueprint != null && blueprint.getVehicle() != null) {
+                    types.add(blueprint.getVehicle().getId());
+                }
             }
         }
         return types;

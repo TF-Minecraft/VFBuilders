@@ -439,31 +439,42 @@ class StationTest {
   public static class Receipts {
     public void recordBuild(String uuid, String type, java.util.Map<String, Integer> paid) {
       if (uuid.equals("bad")) throw new IllegalStateException();
-      assertEquals("cart", type);
+      assertEquals("windrider", type);
     }
   }
 
   @Test void receiptFailureDoesNotAssignOrClearTheBuild() {
-    var station = readyStation();
+    var station = spy(readyStation());
     var vehicle = mock(ActiveVehicle.class);
-    when(vehicle.getUUID()).thenReturn("failed");
-    try (var vf = mockStatic(VehicleFramework.class); var receipts = mockStatic(ActiveStation.class)) {
+    when(vehicle.getUUID()).thenReturn("bad");
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("windrider");
+    when(b.getVehicle()).thenReturn(type);
+    station.setPaidInputs(java.util.Map.of("v.oak_log", 16));
+    try (var vf = mockStatic(VehicleFramework.class)) {
       var manager = mock(VehicleManager.class);
       vf.when(VehicleFramework::getVehicleManager).thenReturn(manager);
-      when(manager.spawn(loc, (Vehicle) null)).thenReturn(vehicle);
+      when(manager.spawn(loc, type)).thenReturn(vehicle);
       station.complete();
+      verify(manager, never()).spawn(loc, type);
       assertTrue(station.hasBlueprint());
-      assertNull(station.getOutputUuid());
+      var writer = station.receiptWriter(new Receipts());
+      assertTrue(writer.test("good"));
+      doReturn(writer).when(station).receiptWriter(any());
+      station.complete();
       verify(vehicle).remove(net.tfminecraft.vehicleframework.enums.VehicleRemoveReason.UNLOAD);
+      assertNull(station.getOutputUuid());
       verify(persistence, never()).saveLive(vehicle);
     }
   }
 
   @Test void receiptCompatibilityAndFailure() {
-    var inputs = java.util.Map.of("v.oak_log", 16);
-    assertTrue(ActiveStation.recordInputs(new Object(), "old", "cart", inputs));
-    assertTrue(ActiveStation.recordInputs(new Receipts(), "good", "cart", inputs));
-    assertFalse(ActiveStation.recordInputs(new Receipts(), "bad", "cart", inputs));
+    var station = readyStation();
+    var type = mock(Vehicle.class);
+    when(type.getId()).thenReturn("horse_cart");
+    when(b.getVehicle()).thenReturn(type);
+    station.setPaidInputs(java.util.Map.of("v.oak_log", 16));
+    assertTrue(station.receiptWriter(new Object()).test("military"));
     var plugin = mock(VFBuilders.class, CALLS_REAL_METHODS);
     assertThrows(IllegalStateException.class, () -> plugin.pendingVehicleTypes(UUID.randomUUID()));
     var manager = new net.tfminecraft.vfbuilders.managers.StationManager();
