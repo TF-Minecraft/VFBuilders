@@ -202,7 +202,12 @@ public class ActiveStation {
             return;
         }
 
-        if (!recordInputs(persistence.repository(), outputUuid, vehicle.getId(), paidInputs)) return;
+        if (!recordInputs(persistence.repository(), outputUuid, vehicle.getId(), paidInputs)) {
+            // Do not let an unload or autosave persist an unowned output and bypass the retry.
+            vehicle.remove(VehicleRemoveReason.UNLOAD);
+            outputUuid = null;
+            return;
+        }
         Location completedSpawn = spawnLoc.clone();
         if (!constructionEventSent) {
             constructionEventSent = true;

@@ -453,6 +453,8 @@ class StationTest {
       when(manager.spawn(loc, (Vehicle) null)).thenReturn(vehicle);
       station.complete();
       assertTrue(station.hasBlueprint());
+      assertNull(station.getOutputUuid());
+      verify(vehicle).remove(net.tfminecraft.vehicleframework.enums.VehicleRemoveReason.UNLOAD);
       verify(persistence, never()).saveLive(vehicle);
     }
   }

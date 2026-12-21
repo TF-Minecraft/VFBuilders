@@ -365,8 +365,10 @@ public class StationManager implements Listener {
             return;
         }
 
-        // Event listeners may have changed the inventory since the placement check.
+        // Roll back any registration fee if an event listener consumed the materials.
         if (!blueprint.hasInputs(p)) {
+            Bukkit.getPluginManager().callEvent(new net.tfminecraft.vfbuilders.events.VehicleConstructionCancelEvent(
+                    p.getUniqueId(), characterId, blueprint, station));
             activePlacements.remove(uuid);
             return;
         }
