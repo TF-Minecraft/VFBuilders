@@ -10,6 +10,7 @@ import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 
+import net.kyori.adventure.text.Component;
 import net.tfminecraft.vfbuilders.api.ConstructionFreezes;
 import net.tfminecraft.vfbuilders.VFBuilders;
 import net.tfminecraft.vfbuilders.display.StationTimerDisplay;
@@ -434,7 +435,7 @@ public class ActiveStation {
         StationTimerDisplay.purgeAtStationBlock(loc);
         StationTimerDisplay.purgeLegacyArmorStands(loc);
 
-        String text = StationTimerDisplay.formatText(blueprint.getVehicle().getName(), timeLeft, freezeReason);
+        Component text = StationTimerDisplay.formatText(blueprint.getVehicle().getName(), timeLeft, freezeReason);
         if (timerDisplay == null || timerDisplay.isDead()) {
             timerDisplay = StationTimerDisplay.spawn(loc.getWorld(), loc, text);
         } else {

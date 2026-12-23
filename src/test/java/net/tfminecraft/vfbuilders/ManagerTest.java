@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.*;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.feedback.*;
 import net.tfminecraft.tlibs.objects.api.BlockAPI;
 import net.tfminecraft.vfbuilders.core.*;
 import net.tfminecraft.vfbuilders.data.Database;
@@ -28,9 +29,11 @@ class ManagerTest {
   Station definition;
   Block block;
   Player player;
+  SentMessages sent;
 
   @BeforeEach
   void setup() {
+    sent = SentMessages.record();
     server = MockBukkit.mock();
     player = server.addPlayer();
     VFBuilders.plugin = mock(VFBuilders.class);
@@ -54,6 +57,7 @@ class ManagerTest {
 
   @AfterEach
   void teardown() {
+    sent.close();
     libs.close();
     database.close();
     MockBukkit.unmock();
@@ -140,8 +144,12 @@ class ManagerTest {
     var permitted = mock(Player.class);
     when(permitted.hasPermission("vfbuilders.reload")).thenReturn(true);
     assertTrue(m.onCommand(permitted, cmd, "", new String[] {"reload"}));
+    sent.clear();
     assertTrue(m.onCommand(server.getConsoleSender(), cmd, "", new String[] {"reload"}));
     verify(VFBuilders.plugin, times(3)).reload();
+    assertEquals(
+        List.of("Reloading...", "Reload complete."),
+        sent.all().stream().map(one -> one.message().plain()).toList());
   }
 
   org.bukkit.event.inventory.InventoryClickEvent click(
@@ -234,6 +242,10 @@ class ManagerTest {
     player.teleport(block.getLocation().clone().add(20, 0, 0));
     manager.onPlayerLeftClick(left());
     assertFalse(placements().isEmpty());
+    sent.assertSent(
+        player,
+        MessageType.DENIED,
+        "Too far from the station | Stay within " + Cache.constructionDistance + " blocks");
     player.teleport(block.getLocation());
     manager.onPlayerLeftClick(left());
     assertTrue(placements().isEmpty());
@@ -247,6 +259,10 @@ class ManagerTest {
     placements().put(player.getUniqueId(), new ActivePlacement(player, s, b));
     manager.onPlayerLeftClick(left());
     verify(b).takeInputs(player);
+    sent.assertSent(player, MessageType.SUCCESS, "Building site chosen!");
+    sent.assertSent(
+        player, MessageType.INFO, "Right-click the station to see progress or cancel the build.");
+    sent.assertSent(player, MessageType.SUCCESS, "Started constructing Boat");
     assertTrue(placements().isEmpty());
     assertSame(b, s.getBlueprint());
     assertEquals(player.getUniqueId(), s.getConstructorUuid());
@@ -269,7 +285,10 @@ class ManagerTest {
     verify(blueprint).drop(any(Location.class));
     assertFalse(station.hasBlueprint());
     assertTrue(placements().isEmpty());
-    assertTrue(((org.mockbukkit.mockbukkit.entity.PlayerMock) player).nextMessage().contains("could not be saved"));
+    sent.assertSent(
+        player,
+        MessageType.ERROR,
+        "Construction could not be saved. Your materials were dropped at the station.");
   }
 
   @Test
@@ -531,12 +550,36 @@ class ManagerTest {
     verify(b).drop(any());
   }
 
-  String drainMessagesUntil(String fragment) {
-    var mock = (org.mockbukkit.mockbukkit.entity.PlayerMock) player;
-    for (String m = mock.nextMessage(); m != null; m = mock.nextMessage()) {
-      if (m.contains(fragment)) return m;
+  @Test
+  void aStartThatFailedBeforeTheStationsWereReadDoesNotSaveOverThem() {
+    manager.stop();
+    database.verify(() -> Database.saveStations(anyMap()), never());
+    database.verify(Database::close);
+  }
+
+  @Test
+  void aStationsFileThatCannotBeReadStaysAsItIsWhenTheStartFails() throws Exception {
+    var folder = DatabaseFixture.folder();
+    when(VFBuilders.plugin.getDataFolder()).thenReturn(folder.toFile());
+    database.close();
+    database = mockStatic(Database.class, CALLS_REAL_METHODS);
+    var file = folder.resolve("data/stations.json");
+    java.nio.file.Files.createDirectories(file.getParent());
+    java.nio.file.Files.writeString(file, "[{\"timeLeft\": ");
+    try {
+      assertThrows(RuntimeException.class, manager::start);
+      manager.stop();
+      assertEquals("[{\"timeLeft\": ", java.nio.file.Files.readString(file));
+    } finally {
+      java.nio.file.Files.delete(file);
     }
-    return null;
+  }
+
+  String drainMessagesUntil(String fragment) {
+    var texts = sent.all().stream().filter(one -> one.to() == player).map(one -> one.message().plain());
+    var found = texts.filter(text -> text.contains(fragment)).findFirst().orElse(null);
+    sent.clear();
+    return found;
   }
 
   @Test

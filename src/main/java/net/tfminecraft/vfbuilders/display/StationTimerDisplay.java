@@ -1,5 +1,7 @@
 package net.tfminecraft.vfbuilders.display;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import org.bukkit.Bukkit;
@@ -14,8 +16,14 @@ import org.bukkit.entity.TextDisplay;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.tlibs.feedback.Message;
 import net.tfminecraft.tlibs.utils.TimeFormatter;
+import net.tfminecraft.vfbuilders.Texts;
 import net.tfminecraft.vfbuilders.VFBuilders;
+import net.tfminecraft.vehicleframework.VFLogger;
 
 public final class StationTimerDisplay {
 
@@ -43,21 +51,33 @@ public final class StationTimerDisplay {
 		return stationBlock.clone().add(0.5, 1.35, 0.5);
 	}
 
-	public static String formatText(String vehicleName, int timeLeftSeconds) {
+	public static Component formatText(String vehicleName, int timeLeftSeconds) {
 		return formatText(vehicleName, timeLeftSeconds, null);
 	}
 
-	public static String formatText(String vehicleName, int timeLeftSeconds, String freezeReason) {
-		String name = vehicleName == null ? "Vehicle" : vehicleName;
-		String text = "§eConstructing §6" + name
-				+ "\n§7Time: §f" + TimeFormatter.formatTime(timeLeftSeconds);
-		if (freezeReason != null) {
-			text += "\n§cPaused: §7" + freezeReason;
+	/**
+	 * The lines above the station; blank ones are left out. Never throws: stations are drawn while their saved builds
+	 * are read, and between taking a builder's materials and saving the build.
+	 */
+	public static Component formatText(String vehicleName, int timeLeftSeconds, String freezeReason) {
+		try {
+			List<Message> lines = new ArrayList<>();
+			String name = vehicleName == null ? Texts.get("timer.unnamed").plain() : vehicleName;
+			lines.add(Texts.get("timer.vehicle", Texts.name("vehicle", name)));
+			lines.add(Texts.get("timer.time", Arg.text("time", TimeFormatter.formatTime(timeLeftSeconds))));
+			if (freezeReason != null) {
+				lines.add(Texts.get("timer.paused", Texts.name("reason", freezeReason)));
+			}
+			lines.add(Texts.get("timer.manage"));
+			return Component.join(JoinConfiguration.newlines(), lines.stream()
+					.filter(line -> !line.plain().isBlank()).map(Message::component).toList());
+		} catch (RuntimeException failed) {
+			VFLogger.log(VFBuilders.plugin, "Could not write the text above a station: " + failed);
+			return Component.text(TimeFormatter.formatTime(timeLeftSeconds));
 		}
-		return text + "\n§7Right-click to manage";
 	}
 
-	public static TextDisplay spawn(World world, Location stationBlock, String text) {
+	public static TextDisplay spawn(World world, Location stationBlock, Component text) {
 		if (world == null || stationBlock == null || text == null) {
 			return null;
 		}
@@ -69,9 +89,7 @@ public final class StationTimerDisplay {
 		return world.spawn(anchor, TextDisplay.class, display -> apply(display, anchor, text, key));
 	}
 
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
-	public static void update(TextDisplay display, Location stationBlock, String text) {
+	public static void update(TextDisplay display, Location stationBlock, Component text) {
 		if (display == null || display.isDead() || stationBlock == null || text == null) {
 			return;
 		}
@@ -80,7 +98,7 @@ public final class StationTimerDisplay {
 			return;
 		}
 		display.teleport(anchor);
-		display.setText(text);
+		display.text(text);
 	}
 
 	public static void remove(TextDisplay display) {
@@ -170,10 +188,8 @@ public final class StationTimerDisplay {
 		purgeLegacyArmorStands(stationBlock, DEFAULT_PURGE_RADIUS);
 	}
 
-	// Keep the existing legacy text representation, formatting, and exact-string comparisons.
-	@SuppressWarnings("deprecation")
-	private static void apply(TextDisplay display, Location anchor, String text, String blockKey) {
-		display.setText(text);
+	private static void apply(TextDisplay display, Location anchor, Component text, String blockKey) {
+		display.text(text);
 		display.setBillboard(Display.Billboard.CENTER);
 		display.setAlignment(TextDisplay.TextAlignment.CENTER);
 		display.setShadowed(true);

@@ -14,6 +14,9 @@ import org.mockbukkit.mockbukkit.*;
 import org.mockbukkit.mockbukkit.persistence.PersistentDataContainerMock;
 
 class DisplayTest {
+  static final net.kyori.adventure.text.Component T =
+      net.kyori.adventure.text.Component.text("timer");
+
   ServerMock server;
   World world;
   Location loc;
@@ -53,17 +56,20 @@ class DisplayTest {
     assertNull(StationTimerDisplay.displayAnchor(null));
     assertEquals(loc.clone().add(.5, 1.35, .5), StationTimerDisplay.displayAnchor(loc));
     assertEquals(64, loc.getY());
-    assertTrue(StationTimerDisplay.formatText(null, 60).contains("Vehicle"));
-    assertTrue(StationTimerDisplay.formatText("boat", 1, "war").contains("Paused: §7war"));
-    assertTrue(StationTimerDisplay.formatText("boat", 1).endsWith("\n§7Right-click to manage"));
+    assertEquals(
+        "Constructing Vehicle\nTime: 1m\nRight-click to manage",
+        CancelMenuTest.plain(StationTimerDisplay.formatText(null, 60)));
+    assertEquals(
+        "Constructing boat\nTime: 1s\nPaused: war\nRight-click to manage",
+        CancelMenuTest.plain(StationTimerDisplay.formatText("boat", 1, "war")));
   }
 
   @Test
   void spawnValidatesWorldAndConfiguresTaggedDisplay() {
-    assertNull(StationTimerDisplay.spawn(null, loc, "t"));
-    assertNull(StationTimerDisplay.spawn(world, null, "t"));
+    assertNull(StationTimerDisplay.spawn(null, loc, T));
+    assertNull(StationTimerDisplay.spawn(world, null, T));
     assertNull(StationTimerDisplay.spawn(world, loc, null));
-    assertNull(StationTimerDisplay.spawn(world, new Location(null, 0, 0, 0), "t"));
+    assertNull(StationTimerDisplay.spawn(world, new Location(null, 0, 0, 0), T));
     when(world.spawn(any(Location.class), eq(TextDisplay.class), any(Consumer.class)))
         .thenAnswer(
             a -> {
@@ -71,8 +77,8 @@ class DisplayTest {
               action.accept(display);
               return display;
             });
-    assertSame(display, StationTimerDisplay.spawn(world, loc, "timer"));
-    verify(display).setText("timer");
+    assertSame(display, StationTimerDisplay.spawn(world, loc, T));
+    verify(display).text(T);
     verify(display).setBillboard(Display.Billboard.CENTER);
     verify(display).setAlignment(TextDisplay.TextAlignment.CENTER);
     verify(display).setShadowed(true);
@@ -86,17 +92,17 @@ class DisplayTest {
 
   @Test
   void updateAndRemoveHandleMissingAndDeadEntities() {
-    StationTimerDisplay.update(null, loc, "t");
-    StationTimerDisplay.update(display, null, "t");
+    StationTimerDisplay.update(null, loc, T);
+    StationTimerDisplay.update(display, null, T);
     StationTimerDisplay.update(display, loc, null);
-    StationTimerDisplay.update(display, new Location(null, 0, 0, 0), "t");
+    StationTimerDisplay.update(display, new Location(null, 0, 0, 0), T);
     when(display.isDead()).thenReturn(true);
-    StationTimerDisplay.update(display, loc, "t");
+    StationTimerDisplay.update(display, loc, T);
     StationTimerDisplay.remove(display);
     verify(display, never()).remove();
     when(display.isDead()).thenReturn(false);
-    StationTimerDisplay.update(display, loc, "t");
-    verify(display).setText("t");
+    StationTimerDisplay.update(display, loc, T);
+    verify(display).text(T);
     StationTimerDisplay.remove(display);
     verify(display).remove();
     StationTimerDisplay.remove(null);

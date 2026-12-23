@@ -223,16 +223,17 @@ class StationTest {
     var vehicle = mock(Vehicle.class);
     when(vehicle.getName()).thenReturn("boat");
     when(b.getVehicle()).thenReturn(vehicle);
-    displays.when(() -> StationTimerDisplay.formatText("boat", 2, null)).thenReturn("timer");
+    var timer = net.kyori.adventure.text.Component.text("timer");
+    displays.when(() -> StationTimerDisplay.formatText("boat", 2, null)).thenReturn(timer);
     TextDisplay display = mock(TextDisplay.class);
-    displays.when(() -> StationTimerDisplay.spawn(world, loc, "timer")).thenReturn(display);
+    displays.when(() -> StationTimerDisplay.spawn(world, loc, timer)).thenReturn(display);
     var s = new ActiveStation(loc, definition);
     s.selectBlueprint(b, null);
     s.ensureDisplay();
-    displays.verify(() -> StationTimerDisplay.update(display, loc, "timer"));
+    displays.verify(() -> StationTimerDisplay.update(display, loc, timer));
     when(display.isDead()).thenReturn(true);
     s.ensureDisplay();
-    displays.verify(() -> StationTimerDisplay.spawn(world, loc, "timer"), times(2));
+    displays.verify(() -> StationTimerDisplay.spawn(world, loc, timer), times(2));
     s.removeHolograms();
   }
 
