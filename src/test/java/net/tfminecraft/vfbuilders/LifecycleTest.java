@@ -29,8 +29,15 @@ class LifecycleTest {
       assertNotNull(p.getCommand("vfbuilders").getExecutor());
       assertNotNull(p.getCommand("vfbuilders").getTabCompleter());
       assertTrue(p.getDataFolder().toPath().resolve("blueprints").toFile().isDirectory());
+      var files = p.getDataFolder().toPath();
+      assertFalse(Files.readAllLines(files.resolve("messages.yml")).stream().anyMatch(line -> !line.startsWith("#")));
+      assertTrue(Files.readString(files.resolve("messages-default.yml")).contains("Building site chosen!"));
+      Files.writeString(files.resolve("messages.yml"), "station: {removed: 'Gone.'}");
       p.createFolders();
       p.createConfigs();
+      p.reload();
+      assertEquals("Gone.", Texts.get("station.removed").plain());
+      Files.writeString(files.resolve("messages.yml"), "");
       p.reload();
       server.getScheduler().performTicks(21);
       p.onDisable();

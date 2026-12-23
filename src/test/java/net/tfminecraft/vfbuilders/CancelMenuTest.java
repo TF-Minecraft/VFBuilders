@@ -5,6 +5,7 @@ import static org.mockito.Mockito.*;
 
 import java.util.*;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.feedback.*;
 import net.tfminecraft.tlibs.objects.api.BlockAPI;
 import net.tfminecraft.tlibs.objects.api.ItemAPI;
 import net.tfminecraft.vehicleframework.VFLogger;
@@ -44,9 +45,11 @@ class CancelMenuTest {
   Block block;
   PlayerMock player;
   Blueprint b;
+  SentMessages sent;
 
   @BeforeEach
   void setup() throws Exception {
+    sent = SentMessages.record();
     server = MockBukkit.mock();
     player = server.addPlayer();
     VFBuilders.plugin = mock(VFBuilders.class);
@@ -80,6 +83,7 @@ class CancelMenuTest {
 
   @AfterEach
   void teardown() {
+    sent.close();
     logger.close();
     database.close();
     libs.close();
@@ -131,8 +135,12 @@ class CancelMenuTest {
     return new PlayerInteractEvent(who, Action.RIGHT_CLICK_BLOCK, null, block, org.bukkit.block.BlockFace.UP);
   }
 
-  void drain(PlayerMock who) {
-    while (who.nextMessage() != null) {}
+  static String plain(net.kyori.adventure.text.Component text) {
+    return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText().serialize(text);
+  }
+
+  static List<String> lore(ItemStack item) {
+    return item.getItemMeta().lore().stream().map(CancelMenuTest::plain).toList();
   }
 
   @Test
@@ -142,12 +150,14 @@ class CancelMenuTest {
     verify(menus).progressView(player, s, true, true);
     act(click(player, s, action("cancel"), VFBGUI.PROGRESS, s.getBuildId()));
     verify(menus).confirmCancelView(player, s, s.getBuildId(), true);
-    drain(player);
     act(click(player, s, action("confirm_cancel"), VFBGUI.CONFIRM_CANCEL, s.getBuildId()));
     verify(b).give(player);
     verify(b, never()).drop(any());
     assertFalse(s.hasBlueprint());
-    assertTrue(player.nextMessage().contains("Construction cancelled. Your materials were returned"));
+    sent.assertSent(
+        player,
+        MessageType.SUCCESS,
+        "Construction cancelled. Your materials were returned; any that did not fit are at your feet.");
   }
 
   @Test
@@ -160,12 +170,14 @@ class CancelMenuTest {
     verify(menus).progressView(staff, s, true, false);
     act(click(staff, s, action("cancel"), VFBGUI.PROGRESS, s.getBuildId()));
     verify(menus).confirmCancelView(staff, s, s.getBuildId(), false);
-    drain(staff);
     act(click(staff, s, action("confirm_cancel"), VFBGUI.CONFIRM_CANCEL, s.getBuildId()));
     verify(b).drop(block.getLocation().clone().add(0.5, 1, 0.5));
     verify(b, never()).give(any());
     assertFalse(s.hasBlueprint());
-    assertTrue(staff.nextMessage().contains("dropped at the station"));
+    sent.assertSent(
+        staff,
+        MessageType.SUCCESS,
+        "Construction cancelled. The materials were dropped at the station.");
   }
 
   @Test
@@ -178,7 +190,7 @@ class CancelMenuTest {
     act(click(stranger, s, action("confirm_cancel"), VFBGUI.CONFIRM_CANCEL, s.getBuildId()));
     verify(menus, never()).confirmCancelView(any(), any(), anyLong(), anyBoolean());
     assertSame(b, s.getBlueprint());
-    assertTrue(stranger.nextMessage().contains("can no longer be cancelled"));
+    sent.assertSent(stranger, MessageType.ERROR, "This build can no longer be cancelled.");
   }
 
   @Test
@@ -212,7 +224,8 @@ class CancelMenuTest {
     act(click(player, s, action("confirm_cancel"), VFBGUI.CONFIRM_CANCEL, s.getBuildId()));
     assertSame(b, s.getBlueprint());
     verify(b, never()).give(any());
-    assertTrue(player.nextMessage().contains("could not be cancelled"));
+    sent.assertSent(
+        player, MessageType.ERROR, "The build could not be cancelled right now. Try again.");
   }
 
   @Test
@@ -337,12 +350,19 @@ class CancelMenuTest {
       assertEquals(VFBGUI.PROGRESS, holder.getType());
       assertEquals(7L, holder.getBuildId());
       var info = top().getItem(11);
-      assertEquals("§eConstructing §6Boat", info.getItemMeta().getDisplayName());
-      assertTrue(info.getItemMeta().getLore().toString().contains("Paused: §7war"));
+      assertEquals("Constructing Boat", plain(info.getItemMeta().displayName()));
+      assertEquals(List.of("Time left: 1m 30s", "Paused: war", "Reopen to refresh."), lore(info));
       assertNull(action(info));
       var cancel = top().getItem(15);
       assertEquals("cancel", action(cancel));
-      assertTrue(cancel.getItemMeta().getLore().toString().contains("your inventory"));
+      assertEquals("Cancel construction", plain(cancel.getItemMeta().displayName()));
+      assertEquals(
+          List.of(
+              "Stops the build. Your materials go back to",
+              "your inventory; any that don't fit drop",
+              "at your feet. A registration fee paid",
+              "for this build is refunded."),
+          lore(cancel));
       assertEquals(Material.GRAY_STAINED_GLASS_PANE, top().getItem(0).getType());
     }
 
@@ -350,8 +370,8 @@ class CancelMenuTest {
     void staffAreToldTheMaterialsDropAtTheStation() {
       when(s.isCancellable()).thenReturn(true);
       real.progressView(player, s, true, false);
-      assertTrue(top().getItem(15).getItemMeta().getLore().toString().contains("drop at"));
-      assertFalse(top().getItem(11).getItemMeta().getLore().toString().contains("Paused"));
+      assertTrue(lore(top().getItem(15)).toString().contains("drop at"));
+      assertFalse(lore(top().getItem(11)).toString().contains("Paused"));
     }
 
     @Test
@@ -359,14 +379,16 @@ class CancelMenuTest {
       when(s.isCancellable()).thenReturn(true);
       real.progressView(player, s, false, false);
       assertEquals(Material.GRAY_STAINED_GLASS_PANE, top().getItem(15).getType());
-      assertTrue(top().getItem(11).getItemMeta().getLore().toString().contains("Only the builder or staff"));
+      assertTrue(lore(top().getItem(11)).contains("Only the builder or staff can cancel it."));
     }
 
     @Test
     void aFinishedBuildHasNoButton() {
       real.progressView(player, s, true, true);
       assertEquals(Material.GRAY_STAINED_GLASS_PANE, top().getItem(15).getType());
-      assertTrue(top().getItem(11).getItemMeta().getLore().toString().contains("Finished"));
+      assertEquals(
+          List.of("Finished: the vehicle appears when a player is near.", "Reopen to refresh."),
+          lore(top().getItem(11)));
     }
 
     @Test
@@ -377,7 +399,8 @@ class CancelMenuTest {
       assertEquals(7L, holder.getBuildId());
       assertEquals("confirm_cancel", action(top().getItem(11)));
       assertEquals(Material.BARRIER, top().getItem(15).getType());
-      assertEquals("§aNo, keep building", top().getItem(15).getItemMeta().getDisplayName());
+      assertEquals("No, keep building", plain(top().getItem(15).getItemMeta().displayName()));
+      assertEquals("Yes, cancel the build", plain(top().getItem(11).getItemMeta().displayName()));
     }
   }
 }

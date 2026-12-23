@@ -19,6 +19,12 @@ Construction takes time and has a visible countdown at the station. When the wor
 
 VFBuilders supplies the workshop process; [VehicleFramework](https://github.com/TF-Minecraft/VehicleFramework) supplies the vehicles themselves and their in-game behaviour.
 
+## Requirements
+
+Needs **TLibs 2.9.1 or newer** (builds pin 2.9.1). The plugin does not start on an older TLibs, and `plugin.yml` cannot declare a minimum version, so update TLibs before or together with this plugin.
+
+Player and staff texts can be changed in `plugins/VFBuilders/messages.yml`; `messages-default.yml` beside it lists them all.
+
 ## Documentation
 
 [Project documentation](https://github.com/TF-Minecraft/Docs/blob/main/projects/VFBuilders/README.md)

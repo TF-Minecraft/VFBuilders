@@ -85,13 +85,15 @@ class InventoryTest {
                 new NamespacedKey(VFBuilders.plugin, "vfb_category_id"),
                 PersistentDataType.STRING));
     assertEquals(Material.GRAY_STAINED_GLASS_PANE, inv.getItem(1).getType());
-    assertTrue(inv.getItem(0).getItemMeta().getLore().toString().contains("1"));
+    assertEquals(List.of(" ", "1 Blueprints"), CancelMenuTest.lore(inv.getItem(0)));
     var icon = cat.getItem();
     var meta = icon.getItemMeta();
     meta.setLore(List.of("Original"));
     icon.setItemMeta(meta);
     player.setOp(true);
-    manager.categoryView(server.createInventory(null, 27), player, station, false);
+    var plain = server.createInventory(null, 27);
+    manager.categoryView(plain, player, station, false);
+    assertEquals(List.of("Original", " ", "2 Blueprints"), CancelMenuTest.lore(plain.getItem(0)));
   }
 
   @Test
@@ -108,7 +110,8 @@ class InventoryTest {
       when(v.getName()).thenReturn("Boat");
       when(b.getVehicle()).thenReturn(v);
       var component = mock(VehicleComponent.class, RETURNS_DEEP_STUBS);
-      when(component.getAlias()).thenReturn("Hull");
+      when(component.getAlias()).thenReturn("#8a7f7cHull");
+      when(b.getTime()).thenReturn(90);
       when(v.getComponentHandler().getComponents()).thenReturn(new ArrayList<>(List.of(component)));
       when(b.getInputs()).thenReturn(new HashMap<>(Map.of("v.iron", 3, "v.gold", 1)));
       var named = new ItemStack(Material.GOLD_INGOT);
@@ -123,7 +126,13 @@ class InventoryTest {
       assertEquals("Boat", inv.getItem(0).getItemMeta().getDisplayName());
       assertEquals(Material.BARRIER, inv.getItem(26).getType());
       assertEquals(Material.GRAY_STAINED_GLASS_PANE, inv.getItem(1).getType());
-      assertTrue(inv.getItem(0).getItemMeta().getLore().toString().contains("Special Gold"));
+      var health = component.getHealthData().getHealth();
+      var lore = CancelMenuTest.lore(inv.getItem(0));
+      assertEquals(
+          List.of(" ", "Seats: 0", " ", "Components:", "■ Hull (HP: " + health + ")", " ", "Time: 1m 30s", "Inputs:"),
+          lore.subList(0, 8));
+      assertEquals(Set.of("■ Special Gold: 1", "■ Iron Ingot: 3"), Set.copyOf(lore.subList(8, 10)));
+      assertEquals("Back", CancelMenuTest.plain(inv.getItem(26).getItemMeta().displayName()));
       var weapon = mock(Weapon.class, RETURNS_DEEP_STUBS);
       when(v.getWeapons()).thenReturn(new ArrayList<>(List.of(weapon)));
       when(weapon.getName()).thenReturn("Cannon");
@@ -133,7 +142,11 @@ class InventoryTest {
       icon.setItemMeta(original);
       player.setOp(true);
       when(locked.getVehicle()).thenReturn(v);
-      manager.blueprintView(server.createInventory(null, 27), player, cat, station, false);
+      var armed = server.createInventory(null, 27);
+      manager.blueprintView(armed, player, cat, station, false);
+      var armedLore = CancelMenuTest.lore(armed.getItem(0));
+      assertEquals(List.of("Original", " ", "Seats: 0", "Weapons: 1"), armedLore.subList(0, 4));
+      assertTrue(armedLore.toString().contains("■ Cannon (HP: "));
     }
   }
 }

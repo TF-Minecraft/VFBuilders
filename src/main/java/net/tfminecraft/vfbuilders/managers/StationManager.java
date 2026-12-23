@@ -33,8 +33,10 @@ import org.bukkit.util.Vector;
 
 import dev.lone.itemsadder.api.Events.FurnitureBreakEvent;
 import net.tfminecraft.tlibs.TLibs;
+import net.tfminecraft.tlibs.feedback.Arg;
 import net.tfminecraft.tlibs.objects.api.subapi.BlockChecker;
 import net.tfminecraft.vfbuilders.Cache;
+import net.tfminecraft.vfbuilders.Texts;
 import net.tfminecraft.vfbuilders.VFBuilders;
 import net.tfminecraft.vfbuilders.core.ActivePlacement;
 import net.tfminecraft.vfbuilders.core.ActiveStation;
@@ -54,6 +56,8 @@ import net.tfminecraft.vehicleframework.VFLogger;
 
 public class StationManager implements Listener {
     private HashMap<Location, ActiveStation> stations = new HashMap<>();
+    /** Set once the saved stations were read. Until then there is nothing that may be written over them. */
+    private boolean loaded;
     private final Map<UUID, ActivePlacement> activePlacements = new HashMap<>();
 
     InventoryManager inv = new InventoryManager();
@@ -81,6 +85,7 @@ public class StationManager implements Listener {
 
     public void start() {
         stations = Database.loadStations();
+        loaded = true;
         stations.values().forEach(this::bindCheckpoint);
         refreshAllDisplays();
         startStationTrailLoop();
@@ -113,7 +118,8 @@ public class StationManager implements Listener {
         for (ActiveStation station : stations.values()) {
             station.removeDisplay();
         }
-        Database.saveStations(stations);
+        // The server also stops a plugin whose start failed: saving now would erase every station and build.
+        if (loaded) Database.saveStations(stations);
         Database.close();
     }
 
@@ -293,25 +299,23 @@ public class StationManager implements Listener {
         if (id != null) {
             Blueprint b = BlueprintLoader.getByString(id);
             if (!b.hasInputs(p)) {
-                p.sendMessage("§cYou lack the materials to build this.");
+                Texts.send(p, "build.materials-missing");
                 p.playSound(p, Sound.ENTITY_VILLAGER_NO, 1f, 1f);
                 return;
             }
             p.closeInventory();
             if (!isRegistered(h.getStation())) {
-                p.sendMessage("§cThe station was removed, so nothing can be built there.");
+                Texts.send(p, "build.no-station");
                 return;
             }
 
             ActivePlacement placement = new ActivePlacement(p, h.getStation(), b);
             activePlacements.put(p.getUniqueId(), placement);
-            p.sendMessage("§aStand where it should be built, within "+Cache.constructionDistance+" blocks of the station, and left-click.");
+            Texts.send(p, "site.choose", Arg.text("distance", Cache.constructionDistance));
             startParticleTrail(placement); // Method defined below
         }
     }
 
-    // Keep the existing legacy text representation, formatting, and exact-string comparisons.
-    @SuppressWarnings("deprecation")
     @EventHandler
     public void onPlayerLeftClick(PlayerInteractEvent e) {
         if (!e.getAction().name().contains("LEFT_CLICK")) return;
@@ -327,13 +331,13 @@ public class StationManager implements Listener {
 
         if (!isRegistered(placement.getStation())) {
             activePlacements.remove(uuid);
-            p.sendMessage("§cBuilding site choice cancelled: the station was removed.");
+            Texts.send(p, "site.station-removed");
             return;
         }
 
         if (!java.util.Objects.equals(clickLoc.getWorld(), stationLoc.getWorld())
                 || clickLoc.distanceSquared(stationLoc) > Math.pow(Cache.constructionDistance, 2)) {
-            p.sendMessage("§cToo far from the station! (max "+Cache.constructionDistance+" blocks)");
+            Texts.send(p, "site.too-far", Arg.text("distance", Cache.constructionDistance));
             return;
         }
 
@@ -342,7 +346,7 @@ public class StationManager implements Listener {
         // Re-check if player still has the required items
         if (!blueprint.hasInputs(p)) {
             activePlacements.remove(uuid);
-            p.sendMessage("§cYou no longer have the required materials.");
+            Texts.send(p, "site.materials-gone");
             p.playSound(p, Sound.ENTITY_VILLAGER_NO, 1f, 1f);
             return;
         }
@@ -350,7 +354,7 @@ public class StationManager implements Listener {
         ActiveStation station = placement.getStation();
         if (station.hasBlueprint()) {
             activePlacements.remove(uuid);
-            p.sendMessage("§cThis station is already constructing a vehicle.");
+            Texts.send(p, "site.station-busy");
             return;
         }
         // Credit the character playing now; without a current session the build still starts.
@@ -383,15 +387,15 @@ public class StationManager implements Listener {
             station.cancelConstruction();
             bindCheckpoint(station);
             activePlacements.remove(uuid);
-            p.sendMessage("§cConstruction could not be saved. Your materials have been returned.");
+            Texts.sendAlways(p, "build.not-saved");
             return;
         }
         VFLogger.info(VFBuilders.plugin, "Construction started: station=" + stationLoc
             + " blueprint=" + blueprint.getId() + " account=" + p.getUniqueId()
             + " character=" + characterId);
-        p.sendMessage("§aBuilding site chosen!");
-        p.sendMessage("§7Right-click the station to see progress or cancel the build.");
-        p.sendTitle("", "§eStarted Constructing "+blueprint.getVehicle().getName(), 10, 60, 10);
+        Texts.send(p, "site.chosen");
+        Texts.send(p, "build.how-to-manage");
+        Texts.send(p, "build.started", Texts.name("vehicle", blueprint.getVehicle().getName()));
         p.playSound(p, Sound.ENTITY_PLAYER_LEVELUP, 1f, 1f);
         activePlacements.remove(uuid);
     }
@@ -406,7 +410,7 @@ public class StationManager implements Listener {
             return true;
         }
         p.closeInventory();
-        p.sendMessage("§cThis build can no longer be cancelled.");
+        Texts.send(p, "cancel.too-late");
         return false;
     }
 
@@ -416,14 +420,12 @@ public class StationManager implements Listener {
         boolean builder = isBuilder(p, station);
         station.cancelConstruction(builder ? p : null);
         if (station.hasBlueprint()) {
-            p.sendMessage("§cThe build could not be cancelled right now. Try again.");
+            Texts.sendAlways(p, "cancel.failed");
             return;
         }
         VFLogger.info(VFBuilders.plugin, "Construction cancelled from the menu: station=" + station.getLocation()
             + " blueprint=" + blueprint.getId() + " builder=" + account + " by=" + p.getUniqueId());
-        p.sendMessage(builder
-            ? "§aConstruction cancelled. Your materials were returned; any that did not fit are at your feet."
-            : "§aConstruction cancelled. The materials were dropped at the station.");
+        Texts.sendAlways(p, builder ? "cancel.returned" : "cancel.dropped");
         p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 1f);
     }
 
@@ -458,7 +460,7 @@ public class StationManager implements Listener {
             public void run() {
                 if (activePlacements.get(uuid) == placement) {
                     activePlacements.remove(uuid);
-                    player.sendMessage("§cYou took too long to choose a building site.");
+                    Texts.send(player, "site.timed-out");
                 }
             }
         }.runTaskLater(VFBuilders.plugin, 20L * 30); // 30 seconds
@@ -500,10 +502,10 @@ public class StationManager implements Listener {
         Location loc = block.getLocation();
 
         if (!stations.containsKey(loc)) return;
-        if (remove(loc)) e.getPlayer().sendMessage("§cStation removed.");
+        if (remove(loc)) Texts.send(e.getPlayer(), "station.removed");
         else {
             e.setCancelled(true);
-            e.getPlayer().sendMessage("§cThe station cannot be removed right now. Try again.");
+            Texts.sendAlways(e.getPlayer(), "station.not-removed");
         }
     }
 
@@ -513,10 +515,10 @@ public class StationManager implements Listener {
         Location loc = e.getBukkitEntity().getLocation().getBlock().getLocation();
 
         if (!stations.containsKey(loc)) return;
-        if (remove(loc)) e.getPlayer().sendMessage("§cStation removed.");
+        if (remove(loc)) Texts.send(e.getPlayer(), "station.removed");
         else {
             e.setCancelled(true);
-            e.getPlayer().sendMessage("§cThe station cannot be removed right now. Try again.");
+            Texts.sendAlways(e.getPlayer(), "station.not-removed");
         }
     }
 
@@ -538,7 +540,7 @@ public class StationManager implements Listener {
         // A site choice for the removed station must not start a build on it later.
         activePlacements.values().removeIf(placement -> {
             if (placement.getStation() != station) return false;
-            placement.getPlayer().sendMessage("§cBuilding site choice cancelled: the station was removed.");
+            Texts.send(placement.getPlayer(), "site.station-removed");
             return true;
         });
         return true;

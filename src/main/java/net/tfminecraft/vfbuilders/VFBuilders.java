@@ -35,6 +35,7 @@ public class VFBuilders extends JavaPlugin {
         plugin = this;
 		VFLogger.info(plugin, "Loading...");
 		createFolders();
+		Texts.load(this);
 		createConfigs();
 		loadConfigs();
 		registerListeners();
@@ -53,6 +54,7 @@ public class VFBuilders extends JavaPlugin {
 	}
 
 	public void reload() {
+		Texts.reload();
 		stationManager.rebindAfterReload(() -> {
 			BlueprintLoader.get().clear();
 			CategoryLoader.get().clear();

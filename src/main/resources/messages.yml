@@ -1,0 +1,144 @@
+# Every text VFBuilders shows to players and staff. Keys and placeholders in {braces} must stay.
+# A text set to "" is not shown, except the ones marked "always shown".
+# Names of vehicles, categories, parts and materials come from other config files and keep the colours they have there.
+
+# Choosing where the vehicle is built, after picking a blueprint.
+site:
+  choose:
+    type: prompt
+    text: "Stand where it should be built, within <val>{distance}</val> blocks of the station, and <accent>left-click</accent>."
+  # Shown above the hotbar. The choice goes on.
+  too-far:
+    type: denied
+    text: "<denied>Too far from the station</denied><bar><text>Stay within <val>{distance}</val> blocks"
+  timed-out:
+    type: error
+    sound: none
+    text: "You took too long to choose a building site."
+  station-removed:
+    type: error
+    sound: none
+    text: "Building site choice cancelled: the station was removed."
+  station-busy:
+    type: error
+    sound: none
+    text: "This station is already constructing a vehicle."
+  materials-gone:
+    type: error
+    sound: none
+    text: "You no longer have the required materials."
+  chosen:
+    type: success
+    text: "Building site chosen!"
+
+build:
+  materials-missing:
+    type: error
+    sound: none
+    text: "You lack the materials to build this."
+  no-station:
+    type: error
+    sound: none
+    text: "The station was removed, so nothing can be built there."
+  # In the middle of the screen when the materials are taken and the build starts.
+  started:
+    type: success
+    channel: subtitle
+    text: "Started constructing <val>{vehicle}"
+  how-to-manage:
+    type: info
+    text: "<accent>Right-click</accent> the station to see progress or cancel the build."
+  # Always shown: a blank text here falls back to this one.
+  not-saved:
+    type: error
+    sound: none
+    text: "Construction could not be saved. Your materials were dropped at the station."
+
+# Where the materials went is always shown: a blank text here falls back to this one.
+cancel:
+  returned:
+    type: success
+    text: "Construction cancelled. Your materials were returned; any that did not fit are at your feet."
+  dropped:
+    type: success
+    text: "Construction cancelled. The materials were dropped at the station."
+  # Always shown.
+  failed:
+    type: error
+    sound: none
+    text: "The build could not be cancelled right now. Try again."
+  too-late:
+    type: error
+    sound: none
+    text: "This build can no longer be cancelled."
+
+station:
+  removed:
+    type: info
+    text: "Station removed."
+  # Always shown.
+  not-removed:
+    type: error
+    sound: none
+    text: "The station cannot be removed right now. Try again."
+
+# Floating above a station that is building, one line each and updated every second.
+timer:
+  vehicle: "<working>Constructing</working> <val>{vehicle}"
+  unnamed: "Vehicle"
+  time: "Time: <val>{time}"
+  paused: "<waiting>Paused:</waiting> {reason}"
+  manage: "<accent>Right-click</accent> to manage"
+
+# The menus. Titles use the darker colours for light backgrounds. The "Back" button is shared by every plugin.
+menu:
+  categories: "Select Category"
+  blueprints: "Select Blueprint"
+  construction: "Construction"
+  confirm: "Cancel this build?"
+  category-size: "<val>{count}</val> Blueprints"
+  # The lines under a blueprint.
+  seats: "Seats: <val>{seats}"
+  weapons: "Weapons: <val>{weapons}"
+  components: "<header>Components:"
+  component: "<bullet><accent>{component}</accent> (HP: <val>{health}</val>)"
+  time: "Time: <val>{time}"
+  inputs: "<header>Inputs:"
+  input: "<bullet>{material}: <val>{amount}"
+  # The running build.
+  vehicle: "<working>Constructing</working> <val>{vehicle}"
+  time-left: "Time left: <val>{time}"
+  paused: "<waiting>Paused:</waiting> {reason}"
+  who-can-cancel: "Only the builder or staff can cancel it."
+  finished: "<ready>Finished:</ready> the vehicle appears when a player is near."
+  refresh: "<muted>Reopen to refresh."
+  cancel-build: "<error>Cancel construction"
+  confirm-cancel: "<error>Yes, cancel the build"
+  keep-building: "<success>No, keep building"
+  # Under both cancel buttons: for the builder, and for staff cancelling someone else's build.
+  cancel-builder: "Stops the build. Your materials go back to\nyour inventory; any that don't fit drop\nat your feet. A registration fee paid\nfor this build is refunded."
+  cancel-staff: "Stops the build. The materials drop at\nthe station, and a registration fee\npaid for it goes back to the builder."
+
+command:
+  usage:
+    type: usage
+    text: "Usage: <accent>/vfbuilders reload"
+  no-permission:
+    type: error
+    sound: none
+    text: "You don't have permission to do that."
+
+# Staff only, with the plugin name in front.
+reload:
+  started:
+    type: staff
+    text: "Reloading..."
+  done:
+    type: staff
+    text: "Reload complete."
+  problems:
+    type: staff
+    text: "<warning>messages.yml has <val>{count}</val> problem(s):"
+  problem:
+    type: staff
+    text: "<muted>{problem}"

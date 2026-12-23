@@ -9,6 +9,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
+import net.tfminecraft.tlibs.feedback.Arg;
+import net.tfminecraft.vfbuilders.Texts;
 import net.tfminecraft.vfbuilders.VFBuilders;
 
 public class CommandManager implements CommandExecutor, TabCompleter {
@@ -18,16 +20,23 @@ public class CommandManager implements CommandExecutor, TabCompleter {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length != 1 || !args[0].equalsIgnoreCase("reload")) {
-            sender.sendMessage("§cUsage: /vfbuilders reload");
+            Texts.send(sender, "command.usage");
             return true;
         }
         if (!canReload(sender)) {
-            sender.sendMessage("§cYou do not have permission to reload VFBuilders.");
+            Texts.send(sender, "command.no-permission");
             return true;
         }
-        sender.sendMessage("§aReloading VFBuilders...");
+        Texts.send(sender, "reload.started");
         VFBuilders.plugin.reload();
-        sender.sendMessage("§aReload complete.");
+        Texts.send(sender, "reload.done");
+        List<String> problems = Texts.problems();
+        if (!problems.isEmpty()) {
+            Texts.send(sender, "reload.problems", Arg.text("count", problems.size()));
+            for (String problem : problems) {
+                Texts.send(sender, "reload.problem", Arg.text("problem", problem));
+            }
+        }
         return true;
     }
 
